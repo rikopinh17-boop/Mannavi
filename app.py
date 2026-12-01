@@ -458,6 +458,12 @@ def get_all_quiz_results_df():
         df = df.drop(columns=["id", "created_at"], errors="ignore")
     return df
 
+def get_completed_categories(username):
+    """Distinct categories this username already has at least one saved quiz_results row
+    for. Used to check whether a Prolific participant has finished every required category."""
+    res = get_supabase().table("quiz_results").select("category").eq("username", username).execute()
+    return {row["category"] for row in res.data}
+
 def create_session(username):
     """Generate a token, set it in the URL, and save it in the sessions table."""
     token = secrets.token_urlsafe(32)
@@ -550,6 +556,18 @@ published; results will be reported in aggregate or anonymized form.
 
 If you have any questions, please contact the researcher (Riko Homma / gmail: a23.mxxw@g.chuo-u.ac.jp) directly.
             """)
+            if IS_PROLIFIC:
+                st.markdown("""
+**About your Prolific participation / Prolificでの参加について**
+
+You are taking part in this study via Prolific. You will be paid the reward amount shown on
+the Prolific study page for completing the required categories. After finishing all required
+categories, you will receive a completion code to submit on Prolific — please do not close this
+page before copying that code.
+（あなたはProlific経由でこの研究に参加しています。必須カテゴリをすべて完了すると、Prolificの
+スタディページに表示された報酬額が支払われます。必須カテゴリ完了後に表示される完了コードを
+Prolific側に提出する必要があるため、コードをコピーする前にこのページを閉じないでください。）
+                """)
             agree = st.checkbox(
                 "I have read and understood the above, and I agree to participate in this "
                 "research. / 私は上記の内容を読み理解し、本研究への参加に同意します。",
@@ -633,6 +651,23 @@ CATEGORY_META = {
     "workplace":        {"icon": "🏢", "label": "Workplace"},
     "gifts":            {"icon": "🎁", "label": "Gift-Giving"},
 }
+
+# The 6 categories used as the "required" set in both the in-person experiment and the
+# Prolific online study (together covering all 6 Hofstede dimensions). The remaining two
+# categories (public_transport, questions) are optional/bonus, and are hidden entirely from
+# Prolific participants so the paid study has a clearly bounded scope.
+REQUIRED_CATEGORIES = ["dining", "workplace", "gifts", "onsen", "shrine", "communication"]
+
+# ---------- Prolific integration ----------
+# Prolific's external-study link passes these as query params (configured on Prolific's
+# side as PROLIFIC_PID={{%PROLIFIC_PID%}}&STUDY_ID={{%STUDY_ID%}}&SESSION_ID={{%SESSION_ID%}}).
+# Reading them fresh from st.query_params each run (rather than caching in session_state)
+# means they survive st.rerun() and the "Restart with different category" state wipe, since
+# that only clears st.session_state, not the URL query string.
+PROLIFIC_PID = st.query_params.get("PROLIFIC_PID")
+PROLIFIC_STUDY_ID = st.query_params.get("STUDY_ID")
+PROLIFIC_SESSION_ID = st.query_params.get("SESSION_ID")
+IS_PROLIFIC = bool(PROLIFIC_PID)
 
 # ---------- Display-language translation overlay ----------
 # Pre-translated copies of the quiz content (question/options/hint/explanation only)
@@ -1057,10 +1092,14 @@ if "category" not in st.session_state:
 
         # Required-first ordering for the experiment: the 6 core categories (covering all
         # 6 Hofstede dimensions) come first, then the 2 optional/bonus ones.
-        CATEGORY_PRIORITY = ["dining", "workplace", "gifts", "onsen", "shrine", "communication",
-                             "public_transport", "questions"]
+        CATEGORY_PRIORITY = REQUIRED_CATEGORIES + ["public_transport", "questions"]
+        categories = load_categories()
+        if IS_PROLIFIC:
+            # Keep the paid study scope well-defined: Prolific participants only ever see
+            # the 6 required categories, never the 2 optional/bonus ones.
+            categories = [c for c in categories if c in REQUIRED_CATEGORIES]
         categories = sorted(
-            load_categories(),
+            categories,
             key=lambda c: CATEGORY_PRIORITY.index(c) if c in CATEGORY_PRIORITY else len(CATEGORY_PRIORITY)
         )
         cols = st.columns(3)
@@ -1100,6 +1139,7 @@ if current_idx >= len(order):
             rows.append({
                 "datetime": now,
                 "username": st.session_state.username,
+                "prolific_pid": PROLIFIC_PID,
                 "nationality": profile["nationality"],
                 "native_language": profile["native_language"],
                 "category": st.session_state.category,
@@ -1133,12 +1173,36 @@ if current_idx >= len(order):
         if not log["is_correct"]:
             st.caption(f"　Your answer: {log['user_answer']}  →  Correct: {log['correct_answer']}")
 
-    if st.button("Restart with different category"):
-        username = st.session_state.username
-        for key in list(st.session_state.keys()):
-            del st.session_state[key]
-        st.session_state.username = username
-        st.rerun()
+    if IS_PROLIFIC:
+        completed = get_completed_categories(st.session_state.username)
+        remaining = [c for c in REQUIRED_CATEGORIES if c not in completed]
+        if remaining:
+            st.info(
+                f"✅ {len(REQUIRED_CATEGORIES) - len(remaining)} / {len(REQUIRED_CATEGORIES)} "
+                "required categories complete. Please continue to the next category below — "
+                "you'll receive your completion code once all required categories are done."
+            )
+            if st.button("Continue to next category"):
+                username = st.session_state.username
+                for key in list(st.session_state.keys()):
+                    del st.session_state[key]
+                st.session_state.username = username
+                st.rerun()
+        else:
+            st.success("🎉 You have completed all required categories!")
+            code = st.secrets.get("PROLIFIC_COMPLETION_CODE", "PLEASE_SET_PROLIFIC_COMPLETION_CODE")
+            st.markdown(f"### Your completion code: `{code}`")
+            st.markdown(
+                "Please copy this code and return to the Prolific tab to submit it and "
+                "confirm your participation. Thank you for taking part!"
+            )
+    else:
+        if st.button("Restart with different category"):
+            username = st.session_state.username
+            for key in list(st.session_state.keys()):
+                del st.session_state[key]
+            st.session_state.username = username
+            st.rerun()
     st.stop()
 
 # ---------- Current question ----------
