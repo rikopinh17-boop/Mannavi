@@ -10,6 +10,18 @@ from glob import glob
 from pandas import DataFrame, read_csv, concat
 from supabase import create_client
 
+# ---------- Prolific integration ----------
+# Prolific's external-study link passes these as query params (configured on Prolific's
+# side as PROLIFIC_PID={{%PROLIFIC_PID%}}&STUDY_ID={{%STUDY_ID%}}&SESSION_ID={{%SESSION_ID%}}).
+# Reading them fresh from st.query_params each run (rather than caching in session_state)
+# means they survive st.rerun() and the "Restart with different category" state wipe, since
+# that only clears st.session_state, not the URL query string. This has to sit near the very
+# top of the file -- before the login/register page below, which already needs IS_PROLIFIC.
+PROLIFIC_PID = st.query_params.get("PROLIFIC_PID")
+PROLIFIC_STUDY_ID = st.query_params.get("STUDY_ID")
+PROLIFIC_SESSION_ID = st.query_params.get("SESSION_ID")
+IS_PROLIFIC = bool(PROLIFIC_PID)
+
 @st.cache_resource
 def get_supabase():
     """One shared Supabase client per app process. Credentials come from
@@ -657,17 +669,6 @@ CATEGORY_META = {
 # categories (public_transport, questions) are optional/bonus, and are hidden entirely from
 # Prolific participants so the paid study has a clearly bounded scope.
 REQUIRED_CATEGORIES = ["dining", "workplace", "gifts", "onsen", "shrine", "communication"]
-
-# ---------- Prolific integration ----------
-# Prolific's external-study link passes these as query params (configured on Prolific's
-# side as PROLIFIC_PID={{%PROLIFIC_PID%}}&STUDY_ID={{%STUDY_ID%}}&SESSION_ID={{%SESSION_ID%}}).
-# Reading them fresh from st.query_params each run (rather than caching in session_state)
-# means they survive st.rerun() and the "Restart with different category" state wipe, since
-# that only clears st.session_state, not the URL query string.
-PROLIFIC_PID = st.query_params.get("PROLIFIC_PID")
-PROLIFIC_STUDY_ID = st.query_params.get("STUDY_ID")
-PROLIFIC_SESSION_ID = st.query_params.get("SESSION_ID")
-IS_PROLIFIC = bool(PROLIFIC_PID)
 
 # ---------- Display-language translation overlay ----------
 # Pre-translated copies of the quiz content (question/options/hint/explanation only)
