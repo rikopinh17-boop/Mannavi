@@ -500,6 +500,107 @@ if "username" not in st.session_state:
 
 # ---------- Login page ----------
 if "username" not in st.session_state:
+    if IS_PROLIFIC:
+        # Prolific's policy prohibits asking participants to self-register account
+        # credentials for a study (see researcher-help.prolific.com article 445151):
+        # login must either use Prolific-distributed pre-generated credentials, or not
+        # be required at all. Since Mannavi's "registration" is really a data-collection
+        # step (nationality/native language), not a generic access gate, the cleanest
+        # fix is to skip username/password entirely for Prolific participants and
+        # identify them by their own Prolific ID instead.
+        st.title("🗾 Let's Learn Japanese Manners!")
+        st.caption("You're taking part in this study via Prolific.")
+
+        with st.expander("📄 Research Participation Terms & Conditions / 研究参加への同意事項", expanded=True):
+            st.markdown("""
+**About this study / この研究について**
+
+Mannavi is a research tool built for an undergraduate thesis project, studying how foreign
+visitors' understanding of Japanese manners deepens through this quiz, and how that process
+differs by cultural background.
+（本アプリは卒業論文研究の一環として作成されたツールです。外国人観光客が日本のマナーに
+関する理解をどのように深めるか、また出身文化圏によってその過程がどう異なるかを研究しています。）
+
+**What participation involves / 参加して行うこと**
+
+You will answer short multiple-choice quiz questions about Japanese manners, and for each
+one, select a reason for your answer before and after reading an explanation. You will also
+provide your nationality and native language.
+（日本のマナーに関する短いクイズに回答し、各設問について解説を読む前後で「なぜそう考えたか」という
+理由を選択します。国籍と母国語も入力していただきます。）
+
+**Data use / データの利用について**
+
+Your answers, selected reasons, nationality, and native language are recorded and used only
+for academic analysis in this thesis research. Results are reported in aggregate or anonymized
+form, and are never linked back to your Prolific account outside this study.
+（回答内容・選択した理由・国籍・母国語は、この卒業論文研究の学術的な分析にのみ使用されます。
+結果は集計・匿名化した形で報告され、この調査の外でProlificアカウントと結び付けられることはありません。）
+
+**About your Prolific participation / Prolificでの参加について**
+
+You are taking part in this study via Prolific. You will be paid the reward amount shown on
+the Prolific study page for completing the required categories. After finishing all required
+categories, you will receive a completion code to submit on Prolific — please do not close this
+page before copying that code.
+（あなたはProlific経由でこの研究に参加しています。必須カテゴリをすべて完了すると、Prolificの
+スタディページに表示された報酬額が支払われます。必須カテゴリ完了後に表示される完了コードを
+Prolific側に提出する必要があるため、コードをコピーする前にこのページを閉じないでください。）
+
+If you have any questions, please contact the researcher (Riko Homma / gmail: a23.mxxw@g.chuo-u.ac.jp) directly.
+            """)
+            agree = st.checkbox(
+                "I have read and understood the above, and I agree to participate in this "
+                "research. / 私は上記の内容を読み理解し、本研究への参加に同意します。",
+                key="prolific_consent_agree",
+            )
+
+        if not agree:
+            st.info("Please check the agreement box above to continue. / "
+                    "続けるには、上の同意チェックボックスにチェックを入れてください。")
+        else:
+            nationality = st.selectbox(
+                "Nationality / Country you're from:",
+                options=COUNTRIES,
+                index=None,
+                placeholder="Type to search (e.g. 'Ja' → Japan)...",
+                key="prolific_nationality",
+            )
+            if nationality == "Other":
+                nationality = st.text_input("Please specify your nationality:", key="prolific_nationality_other").strip()
+
+            native_lang = st.selectbox(
+                "Native language:",
+                options=LANGUAGES,
+                index=None,
+                placeholder="Type to search (e.g. 'Jap' → Japanese)...",
+                key="prolific_native_lang",
+            )
+            if native_lang == "Other":
+                native_lang = st.text_input("Please specify your native language:", key="prolific_native_lang_other").strip()
+
+            if st.button("Start the quiz", use_container_width=True):
+                nationality = (nationality or "").strip()
+                native_lang = (native_lang or "").strip()
+                if not nationality or not native_lang:
+                    st.warning("Please fill in both fields.")
+                else:
+                    # Identified by Prolific ID -- no username/password is ever created
+                    # for this participant.
+                    name = f"prolific_{PROLIFIC_PID}"
+                    existing = get_user(name)
+                    consented_at = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+                    if existing is None:
+                        create_user(name, None, nationality, native_lang, consented_at)
+                        log_auth("register", name, True, "prolific")
+                    else:
+                        update_user_profile(name, nationality, native_lang)
+                        log_auth("login", name, True, "prolific - returning")
+                    st.session_state.username = name
+                    create_session(name)
+                    st.rerun()
+        st.stop()
+
     st.title("🗾 Let's Learn Japanese Manners!")
 
     tab_login, tab_register = st.tabs(["🔑 Login", "📝 Register"])
@@ -568,18 +669,8 @@ published; results will be reported in aggregate or anonymized form.
 
 If you have any questions, please contact the researcher (Riko Homma / gmail: a23.mxxw@g.chuo-u.ac.jp) directly.
             """)
-            if IS_PROLIFIC:
-                st.markdown("""
-**About your Prolific participation / Prolificでの参加について**
-
-You are taking part in this study via Prolific. You will be paid the reward amount shown on
-the Prolific study page for completing the required categories. After finishing all required
-categories, you will receive a completion code to submit on Prolific — please do not close this
-page before copying that code.
-（あなたはProlific経由でこの研究に参加しています。必須カテゴリをすべて完了すると、Prolificの
-スタディページに表示された報酬額が支払われます。必須カテゴリ完了後に表示される完了コードを
-Prolific側に提出する必要があるため、コードをコピーする前にこのページを閉じないでください。）
-                """)
+            # Note: this tab is never reached by Prolific participants -- they're routed
+            # to the dedicated no-login flow above instead (see IS_PROLIFIC branch).
             agree = st.checkbox(
                 "I have read and understood the above, and I agree to participate in this "
                 "research. / 私は上記の内容を読み理解し、本研究への参加に同意します。",
