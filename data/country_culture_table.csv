@@ -204,7 +204,7 @@ Slovakia,direct,,direct,104,52,110,51,77,28,Direct Hofstede country score.
 Slovenia,direct,,direct,71,27,19,88,49,48,Direct Hofstede country score.
 Solomon Islands,unknown,,unknown,,,,,,,No sufficiently confident proxy identified; treat as unknown.
 Somalia,proxy,Arab countries,moderate-high,80,38,53,68,23,34,Arab League / Arabic-speaking cultural sphere.
-South Africa,unknown,,unknown,,,,,,,No sufficiently confident proxy identified; treat as unknown.
+South Africa,direct,,high,49,65,63,49,,,"One of Hofstede's original IBM-study countries; PDI/IDV/MAS/UAI confirmed, LTO/IVR not reliably sourced so left blank."
 South Georgia and the South Sandwich Islands,unknown,,unknown,,,,,,,No sufficiently confident proxy identified; treat as unknown.
 South Sudan,proxy,Africa East,low,64,27,41,52,32,40,Bordering East African states.
 Spain,direct,,direct,57,51,42,86,48,44,Direct Hofstede country score.
